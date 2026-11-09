@@ -1,0 +1,40 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const format=(n,d=2)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const families={ls:{name:'LS-TTL · 5 V nominal',low:.8,high:2,end:5},hc:{name:'HC-CMOS · 4,5 V',low:1.35,high:3.15,end:4.5}};
+function reveal(id){$(id).hidden=false;$(id).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});}
+const comments={wire:'Sinnvoll: Eine lose Verbindung kann das Signal unterbrechen. Im Fehlerfall wurden Leitung und Kontakte bereits geprüft.',power:'Sinnvoll: Versorgung und gemeinsame Masse gehören zur Prüfung. Beides ist im Fehlerfall in Ordnung.',signal:'Genau dort messen wir weiter: Welche Spannung kommt wirklich am Eingang an, und welche benötigt er?'};
+document.querySelectorAll('[data-check]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-check]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)));$('check-feedback').textContent=comments[b.dataset.check];}));
+$('measure').onclick=()=>reveal('measurement');
+document.querySelectorAll('[data-answer]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-answer]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)));$('answer-feedback').textContent=b.dataset.answer==='no'?'Richtig: 2,5 V liegen unter 3,15 V. HIGH ist nicht garantiert. Das bedeutet nicht automatisch LOW.':'Die LED kann leuchten, obwohl die Eingangsspannung für sicheres HIGH nicht ausreicht. Vergleicht 2,5 V mit 3,15 V.';}));
+$('compare').onclick=()=>{reveal('comparison');render();};
+function render(){
+ const f=families[$('receiver').value],high=document.querySelector('[name=state]:checked').value==='high',u=Number($('voltage').value);
+ const x=v=>80+v*144,txt=(xp,yp,t,extra='')=>`<text x="${xp}" y="${yp}" ${extra}>${t}</text>`;
+ const zone=(a,b,y,color,label)=>`<rect x="${x(a)}" y="${y}" width="${(b-a)*144}" height="44" fill="${color}" stroke="#91a7b2"/>${txt((x(a)+x(b))/2,y+28,label,'text-anchor="middle" font-size="15"')}`;
+ const a=high?2.5:.5,b=high?f.high:f.low,margin=high?a-b:b-a,good=margin>=0;
+ let svg=`<svg viewBox="0 0 880 350" role="img" aria-labelledby="bar-title bar-desc" xmlns="http://www.w3.org/2000/svg"><title id="bar-title">Ausgang oben, Eingang unten: Spannungspegel vergleichen</title><desc id="bar-desc">LS-TTL-Ausgang LOW bis 0,5 Volt, HIGH ab 2,5 Volt. ${f.name}: LOW bis ${f.low} Volt und HIGH ab ${f.high} Volt. Messwert ${u} Volt.</desc><g font-family="system-ui,sans-serif" fill="#182d38">`;
+ svg+=txt(80,30,'Ausgang · LS-TTL','font-weight="700"');
+ svg+=txt(x(.5),61,'0,5 V · UOL,max','text-anchor="middle" font-size="13"')+txt(x(2.5),61,'2,5 V · UOH,min','text-anchor="middle" font-size="13"');
+ svg+=zone(0,.5,73,'#c9e4fb','LOW')+zone(.5,2.5,73,'#f0f2f4','nicht statisch garantiert')+zone(2.5,5,73,'#bfe7cd','HIGH');
+ for(const v of [a,b])svg+=`<line x1="${x(v)}" x2="${x(v)}" y1="118" y2="207" stroke="${good?'#14794d':'#aa3434'}" stroke-dasharray="4 4"/>`;
+ svg+=`<line x1="${x(Math.min(a,b))}" x2="${x(Math.max(a,b))}" y1="145" y2="145" stroke="${good?'#14794d':'#aa3434'}" stroke-width="4"/>`;
+ svg+=txt(x((a+b)/2),134,`${format(Math.abs(margin))} V ${good?'Reserve':'fehlen'}`,'text-anchor="middle" font-size="14" font-weight="700"');
+ svg+=txt(80,183,`Eingang · ${f.name}`,'font-weight="700"');
+ svg+=zone(0,f.low,208,'#c9e4fb','LOW')+zone(f.low,f.high,208,'#e2e5e8','undefiniert')+zone(f.high,f.end,208,'#bfe7cd','HIGH');
+ svg+=txt(x(f.low),276,`${format(f.low)} V · UIL,max`,'text-anchor="middle" font-size="13"')+txt(x(f.high),276,`${format(f.high)} V · UIH,min`,'text-anchor="middle" font-size="13"');
+ svg+=`<line x1="${x(u)}" x2="${x(u)}" y1="196" y2="256" stroke="#142c38" stroke-width="3"/><path d="M ${x(u)-6} 196 L ${x(u)+6} 196 L ${x(u)} 204 Z" fill="#142c38"/>`;
+ svg+=`<line x1="80" y1="311" x2="800" y2="311" stroke="#455f6b"/>`;
+ for(let v=0;v<=5;v++)svg+=`<line x1="${x(v)}" x2="${x(v)}" y1="307" y2="315" stroke="#455f6b"/>`+txt(x(v),335,`${v} V`,'text-anchor="middle" font-size="14"');
+ svg+='</g></svg>';$('bars').innerHTML=svg;
+ $('margin').className='result'+(good?'':' warn');
+ $('margin').textContent=good?`${high?'HIGH':'LOW'} passt: ${format(a)} V ${high?'≥':'≤'} ${format(b)} V. Statischer Störabstand: ${format(margin)} V.`:`HIGH ist nicht garantiert: Der Sender garantiert nur mindestens 2,50 V; der Empfänger braucht mindestens ${format(b)} V. Es fehlen ${format(-margin)} V.`;
+ $('voltage-value').textContent=`${format(u)} V`;
+ const state=u<=f.low?'LOW':u>=f.high?'HIGH':'nicht garantiert';
+ $('recognition').className='result'+(state==='LOW'?' low':state==='HIGH'?'':' warn');
+ $('recognition').textContent=`Messwert ${format(u)} V → ${state==='nicht garantiert'?'keine sichere Zuordnung zu LOW oder HIGH.':`sicher ${state}.`}`;
+}
+$('receiver').onchange=render;$('voltage').oninput=render;document.querySelectorAll('[name=state]').forEach(r=>r.onchange=render);
+$('projector').onclick=()=>{$('projector').setAttribute('aria-pressed',String(document.body.classList.toggle('beamer')));};
+$('qr-open').onclick=()=>$('qr-dialog').showModal();$('qr-close').onclick=()=>$('qr-dialog').close();
+$('restart').onclick=()=>{$('measurement').hidden=true;$('comparison').hidden=true;document.querySelectorAll('[data-check],[data-answer]').forEach(b=>b.setAttribute('aria-pressed','false'));$('check-feedback').textContent='Die leuchtende LED ist ein Hinweis. Reicht sie als Nachweis?';$('answer-feedback').textContent='';$('receiver').value='hc';$('voltage').value='2.5';document.querySelector('[name=state][value=high]').checked=true;render();window.scrollTo({top:0,behavior:'smooth'});};render();
